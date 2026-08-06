@@ -1,47 +1,57 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Game, GameProgress } from '../../data/models';
 import { getProgress, getRepository } from '../../data/repository';
-import { syncAllAchievements, syncGamesList } from '../../lib/sync';
+import { importLibrary, syncAllAchievements } from '../../lib/sync';
 import { SteamHttpError } from '../../steam/http';
+import { SteamProfileError } from '../../steam/community';
 import { useAppStore } from '../../store/useAppStore';
+import { useSettings } from '../../store/useSettings';
 import { gameHeaderUrl } from '../../lib/images';
 import { formatPlaytime } from '../../lib/platform';
 import { Button, EmptyState, ProgressBar, Spinner, inputClass } from '../../components/ui';
+import { AddGameModal } from './AddGameModal';
 
 type Sort = 'name' | 'completion' | 'playtime';
 type ProgressMap = Record<number, GameProgress>;
 
 export function Library() {
   const { push, showToast } = useAppStore();
+  const hasKey = useSettings((s) => !!s.apiKey.trim());
   const [games, setGames] = useState<Game[]>([]);
   const [progress, setProgress] = useState<ProgressMap>({});
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [syncState, setSyncState] = useState<{ done: number; total: number } | null>(null);
+  const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<Sort>('name');
 
+  async function reloadGames() {
+    const repo = await getRepository();
+    const g = await repo.getGames();
+    setGames(g);
+    void computeProgress(g, setProgress);
+  }
+
   useEffect(() => {
     void (async () => {
-      const repo = await getRepository();
-      const g = await repo.getGames();
-      setGames(g);
+      await reloadGames();
       setLoading(false);
-      void computeProgress(g, setProgress);
     })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function refreshGames() {
-    setRefreshing(true);
+  async function onImport() {
+    setImporting(true);
     try {
-      const g = await syncGamesList();
+      const g = await importLibrary();
       setGames(g);
       void computeProgress(g, setProgress);
-      showToast(`Loaded ${g.length} games.`);
+      showToast(`Imported ${g.length} games.`);
     } catch (err) {
       showToast(describeError(err), 'error');
     } finally {
-      setRefreshing(false);
+      setImporting(false);
     }
   }
 
@@ -50,14 +60,7 @@ export function Library() {
     setSyncState({ done: 0, total: 0 });
     try {
       await syncAllAchievements(games, (done, total) => setSyncState({ done, total }));
-      const repo = await getRepository();
-      const map: ProgressMap = {};
-      await Promise.all(
-        games.map(async (g) => {
-          map[g.appid] = await getProgress(repo, g.appid);
-        }),
-      );
-      setProgress(map);
+      await reloadGames();
       showToast('Achievements synced.');
     } catch (err) {
       showToast(describeError(err), 'error');
@@ -65,6 +68,15 @@ export function Library() {
       setSyncState(null);
     }
   }
+
+  async function removeGame(g: Game) {
+    const repo = await getRepository();
+    await repo.removeGame(g.appid);
+    await reloadGames();
+    showToast(`Removed ${g.name}.`);
+  }
+
+  const trackedAppids = useMemo(() => new Set(games.map((g) => g.appid)), [games]);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -92,16 +104,33 @@ export function Library() {
 
   if (games.length === 0) {
     return (
-      <EmptyState
-        icon="🎮"
-        title="No games loaded yet"
-        subtitle="Pull your Steam library to get started. Everything is stored locally on this device."
-        action={
-          <Button onClick={refreshGames} disabled={refreshing}>
-            {refreshing ? 'Loading…' : 'Load my library'}
-          </Button>
-        }
-      />
+      <>
+        <EmptyState
+          icon="🎮"
+          title="No games tracked yet"
+          subtitle={
+            hasKey
+              ? 'Add games one by one, or import your whole Steam library. Everything stays on this device.'
+              : 'Search for a game to start tracking its achievements — no API key needed. Everything stays on this device.'
+          }
+          action={
+            <div className="flex gap-2">
+              <Button onClick={() => setAdding(true)}>+ Add a game</Button>
+              {hasKey && (
+                <Button variant="subtle" onClick={onImport} disabled={importing}>
+                  {importing ? 'Importing…' : 'Import my library'}
+                </Button>
+              )}
+            </div>
+          }
+        />
+        <AddGameModal
+          open={adding}
+          onClose={() => setAdding(false)}
+          onAdded={reloadGames}
+          trackedAppids={trackedAppids}
+        />
+      </>
     );
   }
 
@@ -110,7 +139,7 @@ export function Library() {
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <input
           className={`${inputClass} max-w-xs flex-1`}
-          placeholder="Search games…"
+          placeholder="Search tracked games…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
@@ -124,13 +153,16 @@ export function Library() {
           <option value="playtime">Playtime</option>
         </select>
         <div className="ml-auto flex gap-2">
-          <Button variant="ghost" onClick={refreshGames} disabled={refreshing || !!syncState}>
-            {refreshing ? <Spinner /> : '↻'} Games
+          <Button variant="ghost" onClick={() => setAdding(true)} disabled={!!syncState}>
+            + Add
           </Button>
-          <Button onClick={syncAll} disabled={!!syncState || refreshing}>
-            {syncState
-              ? `Syncing ${syncState.done}/${syncState.total || '…'}`
-              : 'Sync achievements'}
+          {hasKey && (
+            <Button variant="ghost" onClick={onImport} disabled={importing || !!syncState}>
+              {importing ? <Spinner /> : '⤓'} Import
+            </Button>
+          )}
+          <Button onClick={syncAll} disabled={!!syncState || importing}>
+            {syncState ? `Syncing ${syncState.done}/${syncState.total || '…'}` : 'Sync'}
           </Button>
         </div>
       </div>
@@ -148,9 +180,17 @@ export function Library() {
             game={g}
             progress={progress[g.appid]}
             onOpen={() => push({ name: 'achievements', appid: g.appid, gameName: g.name })}
+            onRemove={() => removeGame(g)}
           />
         ))}
       </div>
+
+      <AddGameModal
+        open={adding}
+        onClose={() => setAdding(false)}
+        onAdded={reloadGames}
+        trackedAppids={trackedAppids}
+      />
     </div>
   );
 }
@@ -159,59 +199,72 @@ function GameCard({
   game,
   progress,
   onOpen,
+  onRemove,
 }: {
   game: Game;
   progress?: GameProgress;
   onOpen: () => void;
+  onRemove: () => void;
 }) {
   const [imgOk, setImgOk] = useState(true);
   const has = progress && progress.total > 0;
   const pct = has ? Math.round((progress.unlocked / progress.total) * 100) : 0;
 
   return (
-    <button
-      onClick={onOpen}
-      className="group overflow-hidden rounded-xl bg-steam-card text-left ring-1 ring-white/5 transition-transform hover:-translate-y-0.5 hover:ring-white/20"
-    >
-      <div className="relative aspect-[460/215] w-full bg-black/40">
-        {imgOk ? (
-          <img
-            src={gameHeaderUrl(game.appid)}
-            alt=""
-            loading="lazy"
-            onError={() => setImgOk(false)}
-            className="h-full w-full object-cover"
-          />
-        ) : (
-          <div className="flex h-full w-full items-center justify-center text-3xl opacity-40">
-            🎮
-          </div>
-        )}
-        {has && (
-          <span className="absolute right-2 top-2 rounded-md bg-black/70 px-2 py-0.5 text-xs font-semibold text-steam-accent">
-            {pct}%
-          </span>
-        )}
-      </div>
-      <div className="p-3">
-        <div className="truncate text-sm font-semibold text-slate-100" title={game.name}>
-          {game.name}
-        </div>
-        <div className="mt-1 mb-2 text-xs text-slate-400">{formatPlaytime(game.playtimeForever)} played</div>
-        {has ? (
-          <>
-            <ProgressBar value={progress.unlocked} max={progress.total} />
-            <div className="mt-1 text-xs text-slate-400">
-              {progress.unlocked} / {progress.total} achievements
+    <div className="group relative">
+      <button
+        onClick={onOpen}
+        className="w-full overflow-hidden rounded-xl bg-steam-card text-left ring-1 ring-white/5 transition-transform hover:-translate-y-0.5 hover:ring-white/20"
+      >
+        <div className="relative aspect-[460/215] w-full bg-black/40">
+          {imgOk ? (
+            <img
+              src={gameHeaderUrl(game.appid)}
+              alt=""
+              loading="lazy"
+              onError={() => setImgOk(false)}
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <div className="flex h-full w-full items-center justify-center text-3xl opacity-40">
+              🎮
             </div>
-          </>
-        ) : (
-          <div className="text-xs text-slate-500">
-            {game.hasAchievements ? 'Tap to load achievements' : 'No achievements'}
+          )}
+          {has && (
+            <span className="absolute right-2 top-2 rounded-md bg-black/70 px-2 py-0.5 text-xs font-semibold text-steam-accent">
+              {pct}%
+            </span>
+          )}
+        </div>
+        <div className="p-3">
+          <div className="truncate text-sm font-semibold text-slate-100" title={game.name}>
+            {game.name}
           </div>
-        )}
-      </div>
-    </button>
+          {game.playtimeForever > 0 && (
+            <div className="mt-1 text-xs text-slate-400">
+              {formatPlaytime(game.playtimeForever)} played
+            </div>
+          )}
+          {has ? (
+            <div className="mt-2">
+              <ProgressBar value={progress.unlocked} max={progress.total} />
+              <div className="mt-1 text-xs text-slate-400">
+                {progress.unlocked} / {progress.total} achievements
+              </div>
+            </div>
+          ) : (
+            <div className="mt-1 text-xs text-slate-500">Tap to load achievements</div>
+          )}
+        </div>
+      </button>
+      <button
+        onClick={onRemove}
+        aria-label={`Remove ${game.name}`}
+        className="absolute left-2 top-2 hidden rounded-md bg-black/70 px-2 py-0.5 text-xs text-slate-300 hover:bg-red-500/80 hover:text-white group-hover:block"
+      >
+        ✕
+      </button>
+    </div>
   );
 }
 
@@ -230,11 +283,12 @@ async function computeProgress(games: Game[], set: (m: ProgressMap) => void) {
 }
 
 function describeError(err: unknown): string {
+  if (err instanceof SteamProfileError) return err.message;
   if (err instanceof SteamHttpError) {
     if (err.status === 401 || err.status === 403)
       return 'Steam rejected the request — check your API key.';
     if (err.status === 429) return 'Rate limited by Steam. Try again in a moment.';
-    return `Steam error (HTTP ${err.status}). Is your profile public?`;
+    return `Steam error (HTTP ${err.status}).`;
   }
-  return 'Something went wrong reaching Steam. Check your connection and settings.';
+  return 'Something went wrong reaching Steam. Check your connection.';
 }

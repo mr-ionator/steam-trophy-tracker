@@ -20,6 +20,8 @@ export interface Repository {
 
   getGames(): Promise<Game[]>;
   saveGames(games: Game[]): Promise<void>;
+  upsertGame(game: Game): Promise<void>;
+  removeGame(appid: number): Promise<void>;
 
   getSchema(appid: number): Promise<AchievementSchema[]>;
   saveSchema(appid: number, schema: AchievementSchema[]): Promise<void>;

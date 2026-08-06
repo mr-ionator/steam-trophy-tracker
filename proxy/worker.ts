@@ -1,18 +1,43 @@
 /**
- * Stateless Steam Web API proxy (Cloudflare Worker).
+ * Stateless Steam proxy (Cloudflare Worker).
  *
- * The browser can't call the Steam Web API directly because Steam sends no CORS
- * headers. This Worker is a dumb pass-through that adds CORS so the *web* build can
- * reach Steam. It stores nothing and logs nothing — the user's API key only transits
- * it in flight. (The Android app doesn't use this at all; it calls Steam natively.)
+ * Browsers can't call Steam directly because no Steam host sends CORS headers. This
+ * Worker is a dumb pass-through that adds CORS so the *web* build can reach Steam. It
+ * stores nothing and logs nothing. (The Android app doesn't use this at all; it calls
+ * Steam natively.)
  *
- * Only read-only stats endpoints are whitelisted.
+ * Routes (all GET, whitelisted):
+ *   /steam/<path>      → api.steampowered.com     (rarity; optional key-based import)
+ *   /community/<path>  → steamcommunity.com       (profile XML, achievements XML)
+ *   /store/<path>      → store.steampowered.com   (keyless game search)
+ *
+ * Steam quirk handled here: /stats/<appid>/achievements/?xml=1 302s to the game's
+ * friendly-name URL WITHOUT the suffix; redirects are followed manually and the
+ * suffix re-appended.
  *
  * Deploy:  npx wrangler deploy   (from the /proxy directory)
  */
 
-const STEAM_ORIGIN = 'https://api.steampowered.com';
-const ALLOWED_PREFIXES = ['ISteamUserStats/', 'IPlayerService/'];
+const ROUTES: Record<string, { origin: string; allow: RegExp[] }> = {
+  steam: {
+    origin: 'https://api.steampowered.com',
+    allow: [/^ISteamUserStats\//, /^IPlayerService\//],
+  },
+  community: {
+    origin: 'https://steamcommunity.com',
+    allow: [
+      /^(id|profiles)\/[A-Za-z0-9_-]+\/?$/, // profile XML (?xml=1)
+      /^(id|profiles)\/[A-Za-z0-9_-]+\/stats\/[A-Za-z0-9_-]+\/achievements\/?$/,
+    ],
+  },
+  store: {
+    origin: 'https://store.steampowered.com',
+    allow: [/^api\/storesearch\/?$/],
+  },
+};
+
+const UA =
+  'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36';
 
 const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
@@ -31,22 +56,34 @@ export default {
     }
 
     const url = new URL(request.url);
-    // Support both "/steam/<path>" and "/<path>" mounting.
-    const path = url.pathname.replace(/^\/steam\/?/, '').replace(/^\//, '');
+    const [, mount, ...rest] = url.pathname.split('/');
+    const route = ROUTES[mount];
+    const path = rest.join('/');
 
-    if (!ALLOWED_PREFIXES.some((p) => path.startsWith(p))) {
+    if (!route || !route.allow.some((re) => re.test(path))) {
       return json({ error: 'Endpoint not allowed' }, 403);
     }
 
-    const target = `${STEAM_ORIGIN}/${path}${url.search}`;
     try {
-      const upstream = await fetch(target, { headers: { Accept: 'application/json' } });
-      const body = await upstream.text();
+      let r = await fetch(`${route.origin}/${path}${url.search}`, {
+        redirect: 'manual',
+        headers: { 'User-Agent': UA, Accept: '*/*' },
+      });
+      for (let hop = 0; hop < 4 && r.status >= 300 && r.status < 400; hop++) {
+        let loc = r.headers.get('location') ?? '';
+        if (!loc) break;
+        if (!/^https?:/i.test(loc)) loc = `${route.origin}${loc}`;
+        if (/\/stats\//.test(loc) && !/achievements/.test(loc)) {
+          loc = `${loc.replace(/\/$/, '')}/achievements/?xml=1`;
+        }
+        r = await fetch(loc, { redirect: 'manual', headers: { 'User-Agent': UA, Accept: '*/*' } });
+      }
+      const body = await r.arrayBuffer();
       return new Response(body, {
-        status: upstream.status,
+        status: r.status,
         headers: {
           ...CORS_HEADERS,
-          'Content-Type': upstream.headers.get('Content-Type') ?? 'application/json',
+          'Content-Type': r.headers.get('Content-Type') ?? 'application/json',
           'Cache-Control': 'no-store',
         },
       });

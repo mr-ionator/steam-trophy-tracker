@@ -1,49 +1,40 @@
-import { getGlobalPct, getOwnedGames, getPlayerAchievements, getSchemaForGame } from '../steam/client';
+import { getGlobalPct, getOwnedGames } from '../steam/client';
+import { fetchCommunityAchievements } from '../steam/community';
 import { getRepository } from '../data/repository';
 import type { Game } from '../data/models';
 import { useSettings } from '../store/useSettings';
 
-function creds(): { apiKey: string; steamId: string } {
-  const { apiKey, steamId } = useSettings.getState();
-  return { apiKey: apiKey.trim(), steamId: steamId.trim() };
-}
-
-/** Refresh the owned-games list only (fast: one API call). */
-export async function syncGamesList(): Promise<Game[]> {
-  const { apiKey, steamId } = creds();
-  const repo = await getRepository();
-  const games = await getOwnedGames(apiKey, steamId);
-  games.sort((a, b) => a.name.localeCompare(b.name));
-  await repo.saveGames(games);
-  return games;
-}
-
 /**
- * Refresh one game's achievements. The schema (definitions) is cached and only
- * fetched if we don't already have it, since it rarely changes; the player's unlock
- * state is always re-fetched. Overrides are untouched.
+ * Refresh one game's achievements — KEYLESS, via the public community XML, which
+ * returns definitions + the player's unlock state in a single call. Rarity comes from
+ * the (also keyless) global-percentages endpoint the first time, then is preserved.
+ * Overrides are untouched, so manual edits always survive.
  */
 export async function syncGame(appid: number): Promise<void> {
-  const { apiKey, steamId } = creds();
+  const { profilePath } = useSettings.getState();
   const repo = await getRepository();
 
-  let schema = await repo.getSchema(appid);
-  if (schema.length === 0) {
-    schema = await getSchemaForGame(apiKey, appid);
-    if (schema.length > 0) {
-      const pct = await getGlobalPct(appid);
-      schema = schema.map((s) => ({ ...s, globalPct: pct[s.apiName] }));
-      await repo.saveSchema(appid, schema);
-    }
+  const [{ schema, player }, existing] = await Promise.all([
+    fetchCommunityAchievements(profilePath, appid),
+    repo.getSchema(appid),
+  ]);
+
+  let full = schema;
+  if (existing.length === 0) {
+    const pct = await getGlobalPct(appid);
+    full = schema.map((s) => ({ ...s, globalPct: pct[s.apiName] }));
+  } else {
+    const pctMap = new Map(existing.map((e) => [e.apiName, e.globalPct]));
+    full = schema.map((s) => ({ ...s, globalPct: pctMap.get(s.apiName) }));
   }
 
-  const players = await getPlayerAchievements(apiKey, steamId, appid);
-  await repo.savePlayerAchievements(appid, players);
+  await repo.saveSchema(appid, full);
+  await repo.savePlayerAchievements(appid, player);
 }
 
 /**
- * Heavy full sync used to populate every library card's progress bar. Runs with a
- * small concurrency cap so it stays smooth and doesn't hammer the API.
+ * Refresh every tracked game with a small concurrency cap so it stays smooth and
+ * doesn't hammer Steam.
  */
 export async function syncAllAchievements(
   games: Game[],
@@ -63,7 +54,7 @@ export async function syncAllAchievements(
       try {
         await syncGame(g.appid);
       } catch {
-        // Skip games that fail (private stats, transient errors) and keep going.
+        // Skip games that fail (no achievements, private stats, transient errors).
       }
       done++;
       onProgress(done, total);
@@ -72,4 +63,26 @@ export async function syncAllAchievements(
 
   const workers = Array.from({ length: Math.min(concurrency, total) }, () => worker());
   await Promise.all(workers);
+}
+
+/** OPTIONAL key-based full-library import (replaces the tracked list with everything owned). */
+export async function importLibrary(): Promise<Game[]> {
+  const { apiKey, steamId } = useSettings.getState();
+  const repo = await getRepository();
+  const games = await getOwnedGames(apiKey.trim(), steamId.trim());
+  games.sort((a, b) => a.name.localeCompare(b.name));
+  await repo.saveGames(games);
+  return games;
+}
+
+/** Keyless path: track a single game picked from store search. */
+export async function addGame(appid: number, name: string): Promise<void> {
+  const repo = await getRepository();
+  await repo.upsertGame({
+    appid,
+    name,
+    imgIconUrl: '',
+    playtimeForever: 0,
+    hasAchievements: true,
+  });
 }
