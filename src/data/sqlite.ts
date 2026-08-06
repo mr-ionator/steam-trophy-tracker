@@ -80,6 +80,17 @@ export class SqliteRepository implements Repository {
     }
   }
 
+  async upsertGame(game: Game): Promise<void> {
+    await this.db.run(
+      'INSERT OR REPLACE INTO games (appid,name,imgIconUrl,playtimeForever,hasAchievements) VALUES (?,?,?,?,?);',
+      [game.appid, game.name, game.imgIconUrl, game.playtimeForever, game.hasAchievements ? 1 : 0],
+    );
+  }
+
+  async removeGame(appid: number): Promise<void> {
+    await this.db.run('DELETE FROM games WHERE appid = ?;', [appid]);
+  }
+
   async getSchema(appid: number): Promise<AchievementSchema[]> {
     const res = await this.db.query('SELECT * FROM schema WHERE appid = ?;', [appid]);
     return (res.values ?? []).map(rowToSchema);

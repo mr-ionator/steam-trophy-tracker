@@ -38,6 +38,14 @@ export class DexieRepository implements Repository {
     });
   }
 
+  async upsertGame(game: Game): Promise<void> {
+    await this.db.games.put(game);
+  }
+
+  async removeGame(appid: number): Promise<void> {
+    await this.db.games.delete(appid);
+  }
+
   async getSchema(appid: number): Promise<AchievementSchema[]> {
     return this.db.schema.where('appid').equals(appid).toArray();
   }

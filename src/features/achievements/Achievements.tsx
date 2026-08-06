@@ -3,6 +3,7 @@ import type { MergedAchievement } from '../../data/models';
 import { getMerged, getRepository } from '../../data/repository';
 import { syncGame } from '../../lib/sync';
 import { SteamHttpError } from '../../steam/http';
+import { SteamProfileError } from '../../steam/community';
 import { useAppStore } from '../../store/useAppStore';
 import { Button, EmptyState, ProgressBar, Spinner, inputClass } from '../../components/ui';
 import { TrophyMenu } from './TrophyMenu';
@@ -112,7 +113,7 @@ export function Achievements({ appid, gameName }: { appid: number; gameName: str
       <EmptyState
         icon="🏆"
         title="No achievements found"
-        subtitle={`Steam didn't return any achievements for ${gameName}. It may not have any, or your profile's game details may be private.`}
+        subtitle={`Steam didn't return any achievements for ${gameName}. It may not have any, or your profile's "Game details" may not be Public.`}
         action={
           <Button onClick={refresh} disabled={syncing}>
             {syncing ? 'Retrying…' : 'Try again'}
@@ -224,8 +225,8 @@ function TrophyRow({ a, onClick }: { a: MergedAchievement; onClick: () => void }
 }
 
 function describeError(err: unknown): string {
+  if (err instanceof SteamProfileError) return err.message;
   if (err instanceof SteamHttpError) {
-    if (err.status === 401 || err.status === 403) return 'Steam rejected the request — check your API key.';
     if (err.status === 429) return 'Rate limited by Steam. Try again shortly.';
     return `Steam error (HTTP ${err.status}).`;
   }

@@ -1,35 +1,35 @@
 # Steam Trophy Tracker
 
-A **local-first** Steam achievement tracker that runs as **both a website and an Android app** from one codebase. Your library, achievements, manual edits, and settings are stored **on your own device** — nothing is sent to any server we run.
+A **local-first** Steam achievement tracker that runs as **both a website and an Android app** from one codebase. Your tracked games, achievements, manual edits, and settings are stored **on your own device** — nothing is sent to any server we run.
 
-- 🔄 **Refresh on demand** from the official Steam Web API.
+- 🙋 **No API key needed** — just your Steam profile name (or URL/SteamID). Your profile's *Game details* must be **Public**.
+- 🔄 **Refresh on demand** from Steam's public community data.
 - ✍️ **Manually toggle any trophy** — click a trophy → *Mark as complete/incomplete*. Manual edits live in a separate layer and **survive refreshes**.
 - 🔎 **Find a guide** for any achievement (Steam Community guides or a web search).
 - 📴 **Fully local storage:** IndexedDB on web, SQLite on Android.
+
+## How your library gets filled
+
+| Mode | What you do | Key? |
+| --- | --- | --- |
+| **Search & add** (default) | Search a game by name, add it; its achievements load from your public profile | ❌ never |
+| **Full import** (optional) | Paste your own [Steam Web API key](https://steamcommunity.com/dev/apikey) in Settings → an *Import my library* button appears | 🔑 optional, stored only on-device |
+
+Steam login-walled the public games list, so a full automatic library import is the one thing that still requires a key. Everything else — profile lookup, achievement definitions, your unlock states + timestamps, rarity, game search — works keyless.
 
 ---
 
 ## How it reaches Steam (important)
 
-Steam's Web API sends no CORS headers, so a browser can't call it directly.
+No Steam host sends CORS headers, so a browser can't call Steam directly.
 
 | Target | How it talks to Steam | Local? |
 | --- | --- | --- |
 | **Android app** | Directly, via Capacitor's native HTTP (no CORS in native) | ✅ fully local, no proxy |
-| **Website (dev)** | Vite dev-server proxy → Steam (see `vite.config.ts`) | ✅ requests forwarded server-side |
+| **Website (dev)** | Vite dev-server proxy/middleware → Steam (see `vite.config.ts`) | ✅ requests forwarded server-side |
 | **Website (prod)** | A tiny **stateless** Cloudflare Worker (`/proxy`) that stores/logs nothing | ✅ data stays on device; only the live request transits the proxy |
 
----
-
-## Prerequisites
-
-You provide **your own** credentials (stored only on your device):
-
-1. **Steam Web API key** — get one at <https://steamcommunity.com/dev/apikey>.
-2. **Your SteamID64** (17 digits) — find it at <https://steamid.io>.
-3. Your **Steam profile must be Public**, including *Game details* — <https://steamcommunity.com/my/edit/settings>.
-
-You enter the key + SteamID64 in the app's Settings screen on first run.
+The community achievements endpoint has a quirk: Steam 302-redirects `/stats/<appid>/achievements/?xml=1` to a friendly-name URL *without* the suffix. Both proxies (and the native client) follow the redirect manually and re-append the suffix.
 
 ---
 
@@ -54,13 +54,15 @@ cd proxy
 npx wrangler deploy
 ```
 
-Then set the proxy base for the web build (e.g. in `.env`):
+Then point the web build at it (e.g. in `.env`):
 
 ```
 VITE_STEAM_PROXY_BASE=https://steam-trophy-proxy.<your-subdomain>.workers.dev/steam
+VITE_COMMUNITY_PROXY_BASE=https://steam-trophy-proxy.<your-subdomain>.workers.dev/community
+VITE_STORE_PROXY_BASE=https://steam-trophy-proxy.<your-subdomain>.workers.dev/store
 ```
 
-(Leave it unset for local dev — it defaults to `/steam`, which Vite proxies.)
+(Leave them unset for local dev — they default to `/steam`, `/community`, `/store`, which Vite handles.)
 
 ---
 
@@ -85,10 +87,10 @@ The Android app calls Steam directly and needs no proxy.
 
 ```
 src/
-  steam/     Platform-aware HTTP (CapacitorHttp vs proxy fetch) + the 4 Steam endpoints
+  steam/     Platform-aware HTTP (3 Steam hosts), community XML client (keyless), API client
   data/      Domain models, Repository interface, Dexie (web) + SQLite (native) impls, merge logic
   store/     Zustand stores (settings, navigation, toasts)
-  features/  Onboarding/Settings, Library, Achievements, Trophy menu, guide links
+  features/  Onboarding/Settings, Library (+ add-game search), Achievements, Trophy menu, guides
   components/ Shared UI primitives
 proxy/       Stateless Cloudflare Worker for the web build
 android/     Generated Capacitor Android project
@@ -106,6 +108,10 @@ override disagrees with fresh Steam data the trophy shows an *edited* badge and 
 
 ## Notes
 
+- Keyless data comes from the public Steam Community XML endpoints. They're undocumented,
+  so they can change without notice; the official-API import path is unaffected.
+- The community XML doesn't expose the "hidden achievement" flag, so hidden achievements
+  simply show with an empty description until unlocked.
 - `npm audit` reports advisories in transitive dev-only dependencies (build tooling); they
-  don't ship in the app. Upgrade tooling as it releases fixes.
+  don't ship in the app.
 - No data leaves your device except the direct calls to Steam that you trigger.

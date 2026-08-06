@@ -1,13 +1,11 @@
-import { steamGet } from './http';
-import type {
-  GlobalPctResponse,
-  OwnedGamesResponse,
-  PlayerAchievementsResponse,
-  SchemaForGameResponse,
-} from './types';
-import type { AchievementSchema, Game, PlayerAchievement } from '../data/models';
+import { steamGet, storeGet } from './http';
+import type { GlobalPctResponse, OwnedGamesResponse, StoreSearchResponse } from './types';
+import type { Game } from '../data/models';
 
-/** The user's owned games (requires a public profile). */
+/**
+ * OPTIONAL key-based path: full library import. Everything else in the app is keyless;
+ * this is the one endpoint Steam only offers through the Web API.
+ */
 export async function getOwnedGames(key: string, steamId: string): Promise<Game[]> {
   const data = await steamGet<OwnedGamesResponse>('IPlayerService/GetOwnedGames/v1/', {
     key,
@@ -25,45 +23,7 @@ export async function getOwnedGames(key: string, steamId: string): Promise<Game[
   }));
 }
 
-/** Achievement definitions for a game (names, descriptions, icons, hidden flags). */
-export async function getSchemaForGame(key: string, appid: number): Promise<AchievementSchema[]> {
-  const data = await steamGet<SchemaForGameResponse>('ISteamUserStats/GetSchemaForGame/v2/', {
-    key,
-    appid,
-    format: 'json',
-  });
-  const list = data.game?.availableGameStats?.achievements ?? [];
-  return list.map((a) => ({
-    appid,
-    apiName: a.name,
-    displayName: a.displayName || a.name,
-    description: a.description ?? '',
-    iconUrl: a.icon,
-    iconGrayUrl: a.icongray,
-    hidden: a.hidden === 1,
-  }));
-}
-
-/** The player's unlock state for a game. Returns [] when Steam has no stats for it. */
-export async function getPlayerAchievements(
-  key: string,
-  steamId: string,
-  appid: number,
-): Promise<PlayerAchievement[]> {
-  const data = await steamGet<PlayerAchievementsResponse>(
-    'ISteamUserStats/GetPlayerAchievements/v1/',
-    { key, steamid: steamId, appid, format: 'json' },
-  );
-  if (!data.playerstats?.success) return [];
-  return (data.playerstats.achievements ?? []).map((a) => ({
-    appid,
-    apiName: a.apiname,
-    achieved: a.achieved === 1,
-    unlockTime: a.unlocktime,
-  }));
-}
-
-/** Global unlock percentages (rarity). No key required. Best-effort. */
+/** Global unlock percentages (rarity). Keyless. Best-effort. */
 export async function getGlobalPct(appid: number): Promise<Record<string, number>> {
   try {
     const data = await steamGet<GlobalPctResponse>(
@@ -79,4 +39,18 @@ export async function getGlobalPct(appid: number): Promise<Record<string, number
   } catch {
     return {};
   }
+}
+
+/** Keyless store search, used by the "Add game" flow. */
+export async function searchStore(
+  term: string,
+): Promise<Array<{ appid: number; name: string; tinyImage: string }>> {
+  const data = await storeGet<StoreSearchResponse>('api/storesearch/', {
+    term,
+    l: 'english',
+    cc: 'US',
+  });
+  return (data.items ?? [])
+    .filter((i) => i.type === 'app')
+    .map((i) => ({ appid: i.id, name: i.name, tinyImage: i.tiny_image ?? '' }));
 }
