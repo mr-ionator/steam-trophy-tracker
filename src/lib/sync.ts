@@ -22,7 +22,7 @@ export async function syncGame(appid: number): Promise<void> {
   let full = schema;
   if (existing.length === 0) {
     const pct = await getGlobalPct(appid);
-    full = schema.map((s) => ({ ...s, globalPct: pct[s.apiName] }));
+    full = schema.map((s) => ({ ...s, globalPct: pct[s.apiName.toLowerCase()] }));
   } else {
     const pctMap = new Map(existing.map((e) => [e.apiName, e.globalPct]));
     full = schema.map((s) => ({ ...s, globalPct: pctMap.get(s.apiName) }));
