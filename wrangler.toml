@@ -1,0 +1,7 @@
+# Cloudflare Pages project config (site + same-origin Steam proxy).
+# The proxy lives in functions/, so the web build needs NO VITE_*_PROXY_BASE env vars.
+#
+# Deploy:  npm run build && npx wrangler pages deploy
+name = "steam-trophy-tracker"
+compatibility_date = "2024-11-01"
+pages_build_output_dir = "dist"

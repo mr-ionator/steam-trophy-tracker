@@ -7,12 +7,17 @@ import { useSettings } from './store/useSettings';
 import { Library } from './features/library/Library';
 import { Achievements } from './features/achievements/Achievements';
 import { Settings } from './features/onboarding/Settings';
+import { Legal } from './features/legal/Legal';
+import { AcceptGate } from './features/legal/AcceptGate';
+import { LEGAL_VERSION } from './features/legal/content';
 import { Spinner } from './components/ui';
 
 export default function App() {
   const loaded = useSettings((s) => s.loaded);
   const isConfigured = useSettings((s) => s.isConfigured());
   const load = useSettings((s) => s.load);
+  const save = useSettings((s) => s.save);
+  const legalAccepted = useSettings((s) => s.legalAcceptedVersion === LEGAL_VERSION);
 
   const stack = useAppStore((s) => s.stack);
   const view = stack[stack.length - 1];
@@ -40,19 +45,24 @@ export default function App() {
     };
   }, []);
 
-  const title =
-    !loaded || !isConfigured
-      ? 'Setup'
-      : view.name === 'achievements'
-        ? view.gameName
-        : view.name === 'settings'
-          ? 'Settings'
-          : 'Steam Trophy Tracker';
+  const title = !loaded
+    ? 'Steam Trophy Tracker'
+    : !legalAccepted
+      ? 'Terms'
+      : !isConfigured
+        ? 'Setup'
+        : view.name === 'legal'
+          ? 'Legal'
+          : view.name === 'achievements'
+            ? view.gameName
+            : view.name === 'settings'
+              ? 'Settings'
+              : 'Steam Trophy Tracker';
 
   return (
     <div className="min-h-full bg-steam-bg text-slate-200">
       <header className="sticky top-0 z-40 flex items-center gap-2 border-b border-white/10 bg-steam-panel/95 px-4 py-3 backdrop-blur">
-        {loaded && isConfigured && canGoBack ? (
+        {loaded && legalAccepted && isConfigured && canGoBack ? (
           <button
             onClick={pop}
             className="rounded-lg px-2 py-1 text-lg text-slate-300 hover:bg-white/10"
@@ -64,7 +74,7 @@ export default function App() {
           <span className="text-xl">🏆</span>
         )}
         <h1 className="min-w-0 flex-1 truncate text-base font-semibold text-slate-100">{title}</h1>
-        {loaded && isConfigured && view.name !== 'settings' && (
+        {loaded && legalAccepted && isConfigured && view.name !== 'settings' && (
           <button
             onClick={() => push({ name: 'settings' })}
             className="rounded-lg px-2 py-1 text-lg text-slate-300 hover:bg-white/10"
@@ -80,8 +90,14 @@ export default function App() {
           <div className="flex justify-center py-20 text-slate-400">
             <Spinner className="text-steam-accent" />
           </div>
+        ) : !legalAccepted ? (
+          <AcceptGate
+            onAccept={() => void save({ legalAcceptedVersion: LEGAL_VERSION })}
+          />
         ) : !isConfigured ? (
           <Settings />
+        ) : view.name === 'legal' ? (
+          <Legal />
         ) : view.name === 'library' ? (
           <Library />
         ) : view.name === 'achievements' ? (

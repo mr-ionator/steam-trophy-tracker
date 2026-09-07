@@ -1,8 +1,12 @@
+# Standalone Worker config — only needed if the site is hosted somewhere that can't run
+# the proxy on the same origin. The default Cloudflare Pages deploy uses functions/ and
+# does not need this.
+#
+# Deploy from this directory:  npx wrangler deploy
+# Then set, for the web build:
+#   VITE_STEAM_PROXY_BASE=https://steam-trophy-proxy.<your-subdomain>.workers.dev/steam
+#   VITE_COMMUNITY_PROXY_BASE=https://steam-trophy-proxy.<your-subdomain>.workers.dev/community
+#   VITE_STORE_PROXY_BASE=https://steam-trophy-proxy.<your-subdomain>.workers.dev/store
 name = "steam-trophy-proxy"
 main = "worker.ts"
 compatibility_date = "2024-11-01"
-
-# Deploy from this directory:
-#   npx wrangler deploy
-# Then point the web build at it:
-#   VITE_STEAM_PROXY_BASE=https://steam-trophy-proxy.<your-subdomain>.workers.dev/steam

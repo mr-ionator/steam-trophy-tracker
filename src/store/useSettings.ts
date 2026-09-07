@@ -18,6 +18,8 @@ interface Persisted {
   /** OPTIONAL — only needed for full-library import. */
   apiKey: string;
   guideSource: GuideSource;
+  /** LEGAL_VERSION the user last agreed to ('' = never accepted). */
+  legalAcceptedVersion: string;
 }
 
 const DEFAULTS: Persisted = {
@@ -28,6 +30,7 @@ const DEFAULTS: Persisted = {
   avatarUrl: '',
   apiKey: '',
   guideSource: 'steam',
+  legalAcceptedVersion: '',
 };
 
 interface SettingsState extends Persisted {
@@ -87,6 +90,12 @@ export const useSettings = create<SettingsState>((set, get) => ({
 }));
 
 function pick(s: Persisted): Persisted {
-  const { profileInput, steamId, profilePath, personaName, avatarUrl, apiKey, guideSource } = s;
-  return { profileInput, steamId, profilePath, personaName, avatarUrl, apiKey, guideSource };
+  const {
+    profileInput, steamId, profilePath, personaName, avatarUrl, apiKey, guideSource,
+    legalAcceptedVersion,
+  } = s;
+  return {
+    profileInput, steamId, profilePath, personaName, avatarUrl, apiKey, guideSource,
+    legalAcceptedVersion,
+  };
 }

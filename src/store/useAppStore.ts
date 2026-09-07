@@ -3,7 +3,8 @@ import { create } from 'zustand';
 export type View =
   | { name: 'library' }
   | { name: 'achievements'; appid: number; gameName: string }
-  | { name: 'settings' };
+  | { name: 'settings' }
+  | { name: 'legal' };
 
 interface Toast {
   id: number;
