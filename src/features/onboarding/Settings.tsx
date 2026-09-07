@@ -7,7 +7,7 @@ import { resolveProfile, SteamProfileError, type ResolvedProfile } from '../../s
 
 export function Settings() {
   const s = useSettings();
-  const { showToast, goHome, canGoBack, pop } = useAppStore();
+  const { showToast, goHome, canGoBack, pop, push } = useAppStore();
 
   const [profileDraft, setProfileDraft] = useState(s.profileInput);
   const [keyDraft, setKeyDraft] = useState(s.apiKey);
@@ -184,6 +184,16 @@ export function Settings() {
             Open your privacy settings
           </button>{' '}
           and set “Game details” to Public.
+        </div>
+
+        <div className="rounded-lg bg-white/5 p-3 text-xs text-slate-400">
+          Unofficial fan project, not affiliated with Valve Corporation.{' '}
+          <button
+            className="text-steam-accent underline"
+            onClick={() => push({ name: 'legal' })}
+          >
+            Terms, Privacy &amp; Legal
+          </button>
         </div>
 
         <div className="flex justify-end gap-2 pt-2">
