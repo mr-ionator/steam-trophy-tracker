@@ -33,7 +33,9 @@ export async function getGlobalPct(appid: number): Promise<Record<string, number
     const map: Record<string, number> = {};
     for (const a of data.achievementpercentages?.achievements ?? []) {
       // Steam returns percent as a string ("49.9"); coerce to a number.
-      map[a.name] = Number(a.percent);
+      // Rarity keys come back UPPERCASE while the community XML uses lowercase
+      // apinames, so normalise to lowercase for a case-insensitive join.
+      map[a.name.toLowerCase()] = Number(a.percent);
     }
     return map;
   } catch {
