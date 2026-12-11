@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings hold API keys, so they stay out of cloud backups. The cache is rebuilt by syncing. -->
+<full-backup-content>
+    <exclude domain="file" path="datastore/" />
+    <exclude domain="database" path="tracker.db" />
+</full-backup-content>

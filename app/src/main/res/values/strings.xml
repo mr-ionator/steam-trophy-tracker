@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Trophy Tracker</string>
+    <string name="channel_unlocks">New achievements</string>
+    <string name="channel_unlocks_description">Alerts when Steam reports an achievement you just earned.</string>
+</resources>
