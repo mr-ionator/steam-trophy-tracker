@@ -1,37 +1,17 @@
-# dependencies
-node_modules/
+# Gradle / build output
+.gradle/
+.kotlin/
+build/
+**/build/
+captures/
 
-# build output
-dist/
-dist-ssr/
+# Local configuration and secrets (API keys live here, never commit them)
+local.properties
+*.keystore
+*.jks
+secrets.properties
 
-# env
-.env
-.env.local
-.env.*.local
-
-# logs
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-*.log
-
-# editor / OS
-.vscode/*
-!.vscode/extensions.json
+# IDE
 .idea/
+*.iml
 .DS_Store
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?
-
-# Capacitor / Android build artifacts
-android/app/build/
-android/build/
-android/.gradle/
-android/local.properties
-android/app/src/main/assets/public/
-android/app/src/main/assets/capacitor.config.json
-android/app/src/main/assets/capacitor.plugins.json

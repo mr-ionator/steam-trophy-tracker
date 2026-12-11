@@ -1,0 +1,10 @@
+# Copy this file to local.properties (which is git-ignored) and fill in your own values.
+# Android Studio also writes sdk.dir here automatically.
+
+# Steam Web API key: https://steamcommunity.com/dev/apikey
+# Optional. If left empty, the app asks the user for their own key on first launch.
+STEAM_API_KEY=
+
+# YouTube Data API v3 key: https://console.cloud.google.com/apis/library/youtube.googleapis.com
+# Optional. Without it the app falls back to opening a YouTube search for each achievement.
+YOUTUBE_API_KEY=
